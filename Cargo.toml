@@ -11,9 +11,9 @@ publish = ["freesynergy"]
 
 [dependencies]
 # The standard this kind answers: checked values, `GitRead`, the refusal codes.
-fs-kernel-git = { version = "0.1.0", registry = "freesynergy" }
+fs-lib-git = { version = "0.1.0", registry = "freesynergy" }
 # `Utc` of the commit times.
 fs-kernel-types = { version = "0.2.5", registry = "freesynergy" }
 
 [dev-dependencies]
-fs-kernel-git = { version = "0.1.0", registry = "freesynergy", features = ["kit"] }
+fs-lib-git = { version = "0.1.0", registry = "freesynergy", features = ["kit"] }
