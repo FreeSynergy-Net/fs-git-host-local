@@ -1,0 +1,19 @@
+[package]
+name = "fs-git-host-local"
+description = "The local kind of the git read standard: answers git.read (ancestor, log, changed paths, resolve) for a repository on disk through the git command in a sanitized environment, with every ref and id a checked value"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["FreeSynergy <support@freesynergy.net>"]
+repository = "https://github.com/FreeSynergy-Net/fs-git-host-local"
+rust-version = "1.95"
+publish = ["freesynergy"]
+
+[dependencies]
+# The standard this kind answers: checked values, `GitRead`, the refusal codes.
+fs-kernel-git = { version = "0.1.0", registry = "freesynergy" }
+# `Utc` of the commit times.
+fs-kernel-types = { version = "0.2.5", registry = "freesynergy" }
+
+[dev-dependencies]
+fs-kernel-git = { version = "0.1.0", registry = "freesynergy", features = ["kit"] }
