@@ -33,13 +33,22 @@ impl LocalRepository {
         run(&self.git, self.path.as_path(), args)
     }
 
-    /// A repository we read: a plain git directory. A `.git` FILE (`gitdir:` pointing somewhere else) is refused: it can point outside.
+    /// A repository we read: a plain git directory exactly at `path`. A `.git` FILE or LINK (`gitdir:` or a link pointing somewhere else) is
+    /// refused (it can point outside), and the git directory git finds must be `path/.git` itself (or `path` for a bare repository): a plain
+    /// folder inside another repository would otherwise read the parent (Advisor4 M2, M3).
     fn open(&self) -> Result<(), GitRefusal> {
-        if self.path.as_path().join(".git").is_file() {
+        let root = self.path.as_path();
+        if std::fs::symlink_metadata(root.join(".git")).is_ok_and(|meta| !meta.is_dir()) {
             return Err(GitRefusal::NotARepository);
         }
-        let ran = self.git(&["rev-parse", "--git-dir"])?;
-        if ran.success {
+        let ran = self.git(&["rev-parse", "--absolute-git-dir"])?;
+        if !ran.success {
+            return Err(GitRefusal::NotARepository);
+        }
+        let found = std::fs::canonicalize(text(&ran.stdout)?.trim())
+            .map_err(|_| GitRefusal::NotARepository)?;
+        let here = std::fs::canonicalize(root).map_err(|_| GitRefusal::NotARepository)?;
+        if found == here.join(".git") || found == here {
             Ok(())
         } else {
             Err(GitRefusal::NotARepository)
@@ -185,7 +194,16 @@ impl GitRead for LocalRepository {
             || range.head().to_string(),
             |b| format!("{b}..{}", range.head()),
         );
-        let ran = self.git(&["log", "-z", &max, LOG_FORMAT, "--end-of-options", &spec])?;
+        let ran = self.git(&[
+            "log",
+            "-z",
+            "--no-mailmap",
+            "--no-show-signature",
+            &max,
+            LOG_FORMAT,
+            "--end-of-options",
+            &spec,
+        ])?;
         if !ran.success {
             return Err(GitRefusal::Failed);
         }

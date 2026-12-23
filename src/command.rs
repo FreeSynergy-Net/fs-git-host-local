@@ -70,7 +70,12 @@ pub(crate) fn run(git: &GitBinary, repo: &Path, args: &[&str]) -> Result<Ran, Gi
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
-        .env("GIT_ATTR_NOSYSTEM", "1");
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env("GIT_NO_LAZY_FETCH", "1");
+    // discovery never walks up out of the folder we were given (Advisor4 M2): the ceiling is its parent
+    if let Some(parent) = repo.parent() {
+        command.env("GIT_CEILING_DIRECTORIES", parent);
+    }
     if let Some(dir) = git.0.parent() {
         command.env("PATH", dir);
     }
@@ -84,6 +89,13 @@ pub(crate) fn run(git: &GitBinary, repo: &Path, args: &[&str]) -> Result<Ran, Gi
         .args(["-c", "credential.helper="])
         .args(["-c", "protocol.allow=never"])
         .args(["-c", "diff.external="])
+        .args(["-c", "log.mailmap=false"])
+        .args(["-c", "mailmap.file="])
+        .args(["-c", "mailmap.blob="])
+        .args(["-c", "log.showSignature=false"])
+        .args(["-c", "gpg.program=false"])
+        .args(["-c", "gpg.ssh.program=false"])
+        .args(["-c", "gpg.x509.program=false"])
         .args(["-c", "gc.auto=0"])
         .args(["-c", "maintenance.auto=false"])
         .arg("-C")
