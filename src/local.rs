@@ -5,7 +5,7 @@
 //! that is refused makes the whole answer `Oversize` (a hostile history is not shown cut).
 
 use fs_kernel_types::Utc;
-use fs_lib_git::{
+use fs_module_git::{
     Ancestry, Change, ChangedPath, CommitFact, CommitId, CommitRange, GitRead, GitRefusal,
     Identity, Limit, RefName, RepoPath, Subject, TreePath,
 };

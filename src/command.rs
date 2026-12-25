@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use fs_lib_git::GitRefusal;
+use fs_module_git::GitRefusal;
 
 /// The most bytes one git answer may have; a hostile repository cannot make us hold more.
 pub(crate) const MAX_OUTPUT: u64 = 64 * 1024 * 1024;

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fs_lib_git::{CommitFact, CommitId};
+use fs_module_git::{CommitFact, CommitId};
 
 /// Order `facts`; a parent that is not in the list is simply not waited for.
 #[must_use]
@@ -51,7 +51,7 @@ pub(crate) fn newest_first(facts: Vec<CommitFact>) -> Vec<CommitFact> {
 #[cfg(test)]
 mod tests {
     use fs_kernel_types::Utc;
-    use fs_lib_git::{Identity, Subject};
+    use fs_module_git::{Identity, Subject};
 
     use super::*;
 

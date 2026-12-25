@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use fs_git_host_local::{GitBinary, LocalRepository};
-use fs_lib_git::kit::{Fixture, run_git_read_conformance};
-use fs_lib_git::{Change, CommitId, CommitRange, GitRead, GitRefusal, Limit, RefName, RepoPath};
+use fs_module_git::kit::{Fixture, run_git_read_conformance};
+use fs_module_git::{Change, CommitId, CommitRange, GitRead, GitRefusal, Limit, RefName, RepoPath};
 
 fn base() -> PathBuf {
     PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("local-kind")
