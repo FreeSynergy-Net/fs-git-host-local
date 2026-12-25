@@ -1,5 +1,5 @@
 //! The git command in a SANITIZED environment: the one place a process starts. Nothing of the machine's or the repository's own settings
-//! can make a read run code or reach the network (Advisor4 G5): no system or global config, no hooks, no fsmonitor, no pager, no
+//! can make a read run code or reach the network (rule G5): no system or global config, no hooks, no fsmonitor, no pager, no
 //! external diff, no textconv, no replace refs, no credential helper, every protocol off, stdin closed, output bounded.
 //!
 //! Pattern: Facade (one function in front of the process) over a value (`GitBinary`).
@@ -72,7 +72,7 @@ pub(crate) fn run(git: &GitBinary, repo: &Path, args: &[&str]) -> Result<Ran, Gi
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env("GIT_NO_LAZY_FETCH", "1");
-    // discovery never walks up out of the folder we were given (Advisor4 M2): the ceiling is its parent
+    // discovery never walks up out of the folder we were given (rule M2): the ceiling is its parent
     if let Some(parent) = repo.parent() {
         command.env("GIT_CEILING_DIRECTORIES", parent);
     }

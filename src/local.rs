@@ -35,7 +35,7 @@ impl LocalRepository {
 
     /// A repository we read: a plain git directory exactly at `path`. A `.git` FILE or LINK (`gitdir:` or a link pointing somewhere else) is
     /// refused (it can point outside), and the git directory git finds must be `path/.git` itself (or `path` for a bare repository): a plain
-    /// folder inside another repository would otherwise read the parent (Advisor4 M2, M3).
+    /// folder inside another repository would otherwise read the parent (rules M2, M3).
     fn open(&self) -> Result<(), GitRefusal> {
         let root = self.path.as_path();
         if std::fs::symlink_metadata(root.join(".git")).is_ok_and(|meta| !meta.is_dir()) {
