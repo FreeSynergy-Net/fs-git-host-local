@@ -57,6 +57,11 @@ impl Remotes {
         }
     }
 
+    /// The organisations as the comma list the credential helper reads.
+    pub(crate) fn organisation_list(&self) -> String {
+        self.organisations.join(",")
+    }
+
     pub(crate) fn allows_file(&self) -> bool {
         self.folder.is_some()
     }

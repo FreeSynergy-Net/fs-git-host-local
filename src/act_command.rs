@@ -78,6 +78,8 @@ pub(crate) struct Net<'a> {
     pub(crate) token: &'a Token,
     /// Only for the rows: a plain folder as the remote (`file` protocol).
     pub(crate) allow_file: bool,
+    /// The organisations whose repositories get the token (not a secret): the helper checks the repository path against them.
+    pub(crate) organisations: String,
 }
 
 /// Run `git <fixed options> -C repo <args>`. `identity` is the committer of a tag. `net` is `None` for a local run.
@@ -148,9 +150,12 @@ pub(crate) fn run_act(
                     },
                 )
                 .env("FS_GIT_LEASE", &net.token.0)
+                .env("FS_GIT_ORGANISATIONS", &net.organisations)
                 .args([
                     "-c",
                     "protocol.allow=never",
+                    "-c",
+                    "credential.useHttpPath=true",
                     "-c",
                     "protocol.https.allow=always",
                 ])
