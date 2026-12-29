@@ -82,15 +82,15 @@ pub(crate) struct Net<'a> {
     pub(crate) organisations: String,
 }
 
-/// Run `git <fixed options> -C repo <args>`. `identity` is the committer of a tag. `net` is `None` for a local run.
-pub(crate) fn run_act(
+/// The command `git <fixed options> -C repo <args>` with the sanitized environment. `identity` is the committer of a tag. `net` is `None`
+/// for a local run.
+fn sanitized(
     git: &GitBinary,
     repo: &Path,
     args: &[&str],
     identity: Option<(&str, &str)>,
     net: Option<&Net<'_>>,
-    seconds: u64,
-) -> Result<ActRan, ActRefusal> {
+) -> Command {
     let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let mut command = Command::new(git.path());
     command
@@ -175,6 +175,19 @@ pub(crate) fn run_act(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    command
+}
+
+/// Run `git <fixed options> -C repo <args>` within `seconds`; the answer is bounded.
+pub(crate) fn run_act(
+    git: &GitBinary,
+    repo: &Path,
+    args: &[&str],
+    identity: Option<(&str, &str)>,
+    net: Option<&Net<'_>>,
+    seconds: u64,
+) -> Result<ActRan, ActRefusal> {
+    let mut command = sanitized(git, repo, args, identity, net);
     let mut child = command.spawn().map_err(|_| ActRefusal::Failed)?;
     let pipe = child.stdout.take().ok_or(ActRefusal::Failed)?;
     let reader = std::thread::spawn(move || {
