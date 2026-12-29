@@ -15,13 +15,11 @@ pub(crate) fn open(root: &Path) -> Result<gix::Repository, GitRefusal> {
         return Err(GitRefusal::NotARepository);
     }
     // No replace refs, whatever the repository's own config says (a planted `refs/replace/..` must not change an answer).
-    let options = gix::open::Options::isolated()
-        .open_path_as_is(true)
-        .config_overrides([
-            "core.useReplaceRefs=false",
-            "gitoxide.objects.noReplace=true",
-            "core.commitGraph=false",
-        ]);
+    let options = gix::open::Options::isolated().config_overrides([
+        "core.useReplaceRefs=false",
+        "gitoxide.objects.noReplace=true",
+        "core.commitGraph=false",
+    ]);
     let repo = gix::open_opts(root, options).map_err(|_| GitRefusal::NotARepository)?;
     // A shallow repository has a cut history: the merge base of a cut history can lie, so it is not read here.
     if repo.is_shallow().map_err(|_| GitRefusal::Failed)? {
@@ -53,7 +51,10 @@ pub(crate) fn commit_of(
     let Ok(id) = repo.rev_parse_single(format!("{name}^{{commit}}").as_str()) else {
         return Ok(None);
     };
-    let Ok(commit) = id.object().and_then(|o| Ok(o.peel_to_commit()?)) else {
+    let Ok(commit) = id
+        .object()
+        .and_then(|o| o.peel_to_commit().map_err(Into::into))
+    else {
         return Ok(None);
     };
     CommitId::new(&commit.id.to_string())
