@@ -37,8 +37,8 @@ fn fact(commit: &gix::Commit<'_>) -> Result<CommitFact, GitRefusal> {
         parents,
         author: identity(&author)?,
         committer: identity(&committer)?,
-        authored_at: instant(author.seconds())?,
-        committed_at: instant(committer.seconds())?,
+        authored_at: instant(author.time().map_err(|_| GitRefusal::Oversize)?.seconds)?,
+        committed_at: instant(committer.time().map_err(|_| GitRefusal::Oversize)?.seconds)?,
         subject: Subject::new(utf8(message.summary().as_ref())?)
             .map_err(|_| GitRefusal::Oversize)?,
     })
