@@ -4,6 +4,8 @@ Version = tag.
 
 ## Unreleased
 
+- Changed (AI-written, Claude Sonnet 5.5; SECURITY class): `ancestor` and `resolve` are answered by gix (`src/native.rs`: the repository opened with `Options::isolated()`, no environment, a `.git` file or link refused, the git directory must be `path/.git` or `path`; merge base through gix) instead of the git command; `log` and `changed_paths` stay on the command. A shallow repository is refused and the commit-graph is off on open (`core.commitGraph=false`; rows in `tests/local_replace.rs`: the graph row plants a DAMAGED graph file, a lying but valid graph is not built in a row: card). Replace refs are off on open (`core.useReplaceRefs=false`, `gitoxide.objects.noReplace=true`; row in `tests/local_replace.rs`); only a full ref name or a hex id reaches gix (`:/search`, `@{..}`, `~`, `^`, ranges refused in `native::commit_of`). New dependency `gix` 0.91 (MIT OR Apache-2.0), only the revision part, no network, no worktree.
+
 - Added (release train; AI-written, Claude Sonnet 5.5): `Cargo.lock` from the registry `freesynergy` (`fs-module-git` 0.1.0, no path source, no `[patch]`), the library release caller, the semver signal and `.fs/release.toml` (`required = ["check"]`), every caller pinned to the current round of fs-tool-release (272552a4). Windows is not built or tested by this repo.
 
 - Changed (name; AI-written, Claude Sonnet 5.5): the contract library `fs-lib-git` became `fs-module-git` (moved from fs-lib-git@85c4658, a pure move; the crate name is the only change); this crate depends on `fs-module-git` 0.1.0 from now on, no old name and no re-export.

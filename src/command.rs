@@ -50,7 +50,6 @@ impl GitBinary {
 pub(crate) struct Ran {
     pub(crate) stdout: Vec<u8>,
     pub(crate) success: bool,
-    pub(crate) code: Option<i32>,
 }
 
 fn null_device() -> &'static str {
@@ -123,6 +122,5 @@ pub(crate) fn run(git: &GitBinary, repo: &Path, args: &[&str]) -> Result<Ran, Gi
     Ok(Ran {
         stdout,
         success: status.success(),
-        code: status.code(),
     })
 }

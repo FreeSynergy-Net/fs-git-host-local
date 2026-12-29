@@ -11,6 +11,7 @@ use fs_module_git::{
 };
 
 use crate::command::{GitBinary, Ran, run};
+use crate::native;
 use crate::order::newest_first;
 
 /// A repository on disk and the git program that reads it.
@@ -163,26 +164,15 @@ impl GitRead for LocalRepository {
         if a.kind() != b.kind() {
             return Err(GitRefusal::MixedHash);
         }
-        self.open()?;
-        self.known(a)?;
-        self.known(b)?;
-        let (a, b) = (a.as_str(), b.as_str());
-        let is_ancestor = match self
-            .git(&["merge-base", "--is-ancestor", "--end-of-options", a, b])?
-            .code
-        {
-            Some(0) => true,
-            Some(1) => false,
-            _ => return Err(GitRefusal::Failed),
-        };
-        let base = self.git(&["merge-base", "--end-of-options", a, b])?;
-        let merge_base = if base.success {
-            Some(CommitId::new(text(&base.stdout)?.trim()).map_err(|_| GitRefusal::Failed)?)
-        } else {
-            None
-        };
+        let repo = native::open(self.path.as_path())?;
+        for id in [a, b] {
+            if native::commit_of(&repo, id.as_str())?.as_ref() != Some(id) {
+                return Err(GitRefusal::UnknownCommit);
+            }
+        }
+        let merge_base = native::merge_base(&repo, a, b)?;
         Ok(Ancestry {
-            is_ancestor,
+            is_ancestor: merge_base.as_ref() == Some(a),
             merge_base,
         })
     }
@@ -265,19 +255,7 @@ impl GitRead for LocalRepository {
     }
 
     fn resolve(&self, r: &RefName) -> Result<CommitId, GitRefusal> {
-        self.open()?;
-        let spec = format!("{r}^{{commit}}");
-        let ran = self.git(&[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            "--end-of-options",
-            &spec,
-        ])?;
-        match ran.code {
-            Some(0) => CommitId::new(text(&ran.stdout)?.trim()).map_err(|_| GitRefusal::Failed),
-            Some(1) => Err(GitRefusal::UnknownRef),
-            _ => Err(GitRefusal::Failed),
-        }
+        let repo = native::open(self.path.as_path())?;
+        native::commit_of(&repo, r.as_str())?.ok_or(GitRefusal::UnknownRef)
     }
 }

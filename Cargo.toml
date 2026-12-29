@@ -15,5 +15,8 @@ fs-module-git = { version = "0.1.0", registry = "freesynergy" }
 # `Utc` of the commit times.
 fs-kernel-types = { version = "0.2.5", registry = "freesynergy" }
 
+# The git library in Rust: rows that need no process (open in isolation, resolve, merge base). Revision walking only, no network, no worktree.
+gix = { version = "0.91.0", default-features = false, features = ["revision", "sha1", "sha256"] }
+
 [dev-dependencies]
 fs-module-git = { version = "0.1.0", registry = "freesynergy", features = ["kit"] }
