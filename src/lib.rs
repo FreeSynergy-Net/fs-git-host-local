@@ -10,6 +10,7 @@
 mod command;
 mod local;
 mod native;
+mod native_log;
 mod order;
 
 pub use command::GitBinary;

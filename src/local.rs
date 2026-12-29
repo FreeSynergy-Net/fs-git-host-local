@@ -4,15 +4,14 @@
 //! Pattern: Strategy (a kind of `GitRead`) over the sanitized command; all text that comes back is parsed into checked values and a text
 //! that is refused makes the whole answer `Oversize` (a hostile history is not shown cut).
 
-use fs_kernel_types::Utc;
 use fs_module_git::{
-    Ancestry, Change, ChangedPath, CommitFact, CommitId, CommitRange, GitRead, GitRefusal,
-    Identity, Limit, RefName, RepoPath, Subject, TreePath,
+    Ancestry, Change, ChangedPath, CommitFact, CommitId, CommitRange, GitRead, GitRefusal, Limit,
+    RefName, RepoPath, TreePath,
 };
 
 use crate::command::{GitBinary, Ran, run};
-use crate::native;
 use crate::order::newest_first;
+use crate::{native, native_log};
 
 /// A repository on disk and the git program that reads it.
 #[derive(Clone, Debug)]
@@ -20,8 +19,6 @@ pub struct LocalRepository {
     path: RepoPath,
     git: GitBinary,
 }
-
-const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%at%x1f%ct%x1f%s";
 
 impl LocalRepository {
     /// The repository at `path`, read with `git`. Nothing is opened until a word is asked.
@@ -83,36 +80,6 @@ impl LocalRepository {
 
 fn text(bytes: &[u8]) -> Result<&str, GitRefusal> {
     std::str::from_utf8(bytes).map_err(|_| GitRefusal::Oversize)
-}
-
-fn instant(field: &str) -> Result<Utc, GitRefusal> {
-    let seconds: i64 = field.parse().map_err(|_| GitRefusal::Oversize)?;
-    seconds
-        .checked_mul(1000)
-        .map(Utc::from_millis)
-        .ok_or(GitRefusal::Oversize)
-}
-
-fn fact(record: &[u8]) -> Result<CommitFact, GitRefusal> {
-    let fields: Vec<&str> = text(record)?.split('\u{1f}').collect();
-    let [id, parents, an, ae, cn, ce, at, ct, subject] = fields[..] else {
-        return Err(GitRefusal::Oversize);
-    };
-    let parse = |h: &str| CommitId::new(h).map_err(|_| GitRefusal::Oversize);
-    let parents = parents
-        .split_whitespace()
-        .map(parse)
-        .collect::<Result<Vec<_>, _>>()?;
-    let who = |n, e| Identity::new(n, e).map_err(|_| GitRefusal::Oversize);
-    Ok(CommitFact {
-        id: parse(id)?,
-        parents,
-        author: who(an, ae)?,
-        committer: who(cn, ce)?,
-        authored_at: instant(at)?,
-        committed_at: instant(ct)?,
-        subject: Subject::new(subject).map_err(|_| GitRefusal::Oversize)?,
-    })
 }
 
 /// The entries of `git diff -z --name-status -M` (or of `ls-tree -z --name-only`, all `Added`).
@@ -178,35 +145,19 @@ impl GitRead for LocalRepository {
     }
 
     fn log(&self, range: &CommitRange, limit: Limit) -> Result<Vec<CommitFact>, GitRefusal> {
-        self.check_range(range)?;
-        let max = format!("--max-count={}", u64::from(limit.get()) + 1);
-        let spec = range.base().map_or_else(
-            || range.head().to_string(),
-            |b| format!("{b}..{}", range.head()),
-        );
-        let ran = self.git(&[
-            "log",
-            "-z",
-            "--no-mailmap",
-            "--no-show-signature",
-            &max,
-            LOG_FORMAT,
-            "--end-of-options",
-            &spec,
-        ])?;
-        if !ran.success {
-            return Err(GitRefusal::Failed);
+        if range
+            .base()
+            .is_some_and(|b| b.kind() != range.head().kind())
+        {
+            return Err(GitRefusal::MixedHash);
         }
-        let facts = ran
-            .stdout
-            .split(|b| *b == 0)
-            .filter(|r| !r.is_empty())
-            .map(fact)
-            .collect::<Result<Vec<_>, _>>()?;
-        if facts.len() > limit.get() as usize {
-            return Err(GitRefusal::TooMany { limit: limit.get() });
+        let repo = native::open(self.path.as_path())?;
+        for id in range.base().into_iter().chain([range.head()]) {
+            if native::commit_of(&repo, id.as_str())?.as_ref() != Some(id) {
+                return Err(GitRefusal::UnknownCommit);
+            }
         }
-        Ok(newest_first(facts))
+        Ok(newest_first(native_log::facts(&repo, range, limit)?))
     }
 
     fn changed_paths(
