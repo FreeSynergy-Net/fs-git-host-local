@@ -52,3 +52,16 @@ fn a_shallow_repository_is_refused() {
         Err(GitRefusal::NotARepository)
     );
 }
+
+#[test]
+fn a_valid_commit_graph_is_off_and_the_answer_comes_from_the_objects() {
+    let dir = fresh("graph-valid");
+    let first = commit(&dir, "a.txt", "1", "first");
+    let second = commit(&dir, "a.txt", "2", "second");
+    git(&dir, &["commit-graph", "write", "--reachable"]);
+    assert!(dir.join(".git/objects/info/commit-graph").exists());
+    // The repository's own config asks for the graph; `open` must still hold it off, else it refuses (fail closed): the answer proves it.
+    git(&dir, &["config", "core.commitGraph", "true"]);
+    let answer = repo(&dir).ancestor(&first, &second).expect("ancestor");
+    assert_eq!(answer.merge_base, Some(first));
+}
