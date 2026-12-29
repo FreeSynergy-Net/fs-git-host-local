@@ -1,0 +1,197 @@
+//! The git command for an ACT: the sanitized environment of `command.rs` plus the one thing an act needs, the network over https, with
+//! the credential reaching git only through ONE fixed helper program of ours and the token only in the child's environment variable
+//! `FS_GIT_LEASE` (never in an argument, a file or a config). Every run has a time limit and a byte bound.
+//!
+//! Pattern: Facade (one function in front of the process) over values (`Helper`, `Token`).
+
+use std::fmt;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use fs_module_git::ActRefusal;
+
+use crate::command::GitBinary;
+
+/// The most bytes one act answer may have.
+const MAX_ACT_OUTPUT: u64 = 1024 * 1024;
+/// The longest token.
+const MAX_TOKEN_BYTES: usize = 256;
+
+/// The one credential helper program: an absolute path of plain characters to a file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Helper(PathBuf);
+
+impl Helper {
+    /// # Errors
+    /// [`ActRefusal::Failed`] when the path is not absolute, not an existing file, or holds a character other than letters, digits,
+    /// `/`, `-`, `_`, `.` (git would hand the text to a shell).
+    pub fn at(path: PathBuf) -> Result<Self, ActRefusal> {
+        let plain = path.to_str().is_some_and(|text| {
+            text.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.'))
+        });
+        if path.is_absolute() && plain && path.is_file() {
+            Ok(Self(path))
+        } else {
+            Err(ActRefusal::Failed)
+        }
+    }
+}
+
+/// A token from a lease: letters, digits, `_` and `-` only, at most 256 bytes; its `Debug` never shows it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Token(String);
+
+impl Token {
+    /// # Errors
+    /// [`ActRefusal::Failed`] for an empty, long or odd token.
+    pub fn new(text: &str) -> Result<Self, ActRefusal> {
+        let plain = text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+        if text.is_empty() || text.len() > MAX_TOKEN_BYTES || !plain {
+            return Err(ActRefusal::Failed);
+        }
+        Ok(Self(text.to_owned()))
+    }
+}
+
+impl fmt::Debug for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Token(..)")
+    }
+}
+
+/// What an act run gave.
+pub(crate) struct ActRan {
+    pub(crate) stdout: String,
+    pub(crate) success: bool,
+}
+
+/// The network a run may use.
+pub(crate) struct Net<'a> {
+    pub(crate) helper: &'a Helper,
+    pub(crate) token: &'a Token,
+    /// Only for the rows: a plain folder as the remote (`file` protocol).
+    pub(crate) allow_file: bool,
+}
+
+/// Run `git <fixed options> -C repo <args>`. `identity` is the committer of a tag. `net` is `None` for a local run.
+pub(crate) fn run_act(
+    git: &GitBinary,
+    repo: &Path,
+    args: &[&str],
+    identity: Option<(&str, &str)>,
+    net: Option<&Net<'_>>,
+    seconds: u64,
+) -> Result<ActRan, ActRefusal> {
+    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let mut command = Command::new(git.path());
+    command
+        .env_clear()
+        .env("LC_ALL", "C")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", null)
+        .env("GIT_CONFIG_SYSTEM", null)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env("GIT_NO_LAZY_FETCH", "1");
+    if let Some(dir) = git.path().parent() {
+        command.env("PATH", dir);
+    }
+    if let Some((name, email)) = identity {
+        command
+            .env("GIT_COMMITTER_NAME", name)
+            .env("GIT_COMMITTER_EMAIL", email)
+            .env("GIT_AUTHOR_NAME", name)
+            .env("GIT_AUTHOR_EMAIL", email);
+    }
+    command
+        .args(["--no-pager", "--no-replace-objects", "--no-optional-locks"])
+        .args(["-c", "core.fsmonitor=false"])
+        .args(["-c", &format!("core.hooksPath={null}")])
+        .args(["-c", "core.pager=cat", "-c", "core.sshCommand=false"])
+        .args(["-c", "core.askPass=", "-c", "tag.gpgSign=false"])
+        .args(["-c", "commit.gpgSign=false", "-c", "gc.auto=0"])
+        .args(["-c", "gpg.program=false", "-c", "gpg.ssh.program=false"])
+        .args([
+            "-c",
+            "http.sslVerify=true",
+            "-c",
+            "http.followRedirects=false",
+        ])
+        .args([
+            "-c",
+            "push.recurseSubmodules=no",
+            "-c",
+            "push.followTags=false",
+        ])
+        .args(["-c", "credential.helper="]);
+    match net {
+        None => {
+            command.args(["-c", "protocol.allow=never"]);
+        }
+        Some(net) => {
+            command
+                .env(
+                    "GIT_ALLOW_PROTOCOL",
+                    if net.allow_file {
+                        "https:file"
+                    } else {
+                        "https"
+                    },
+                )
+                .env("FS_GIT_LEASE", &net.token.0)
+                .args([
+                    "-c",
+                    "protocol.allow=never",
+                    "-c",
+                    "protocol.https.allow=always",
+                ])
+                .args([
+                    "-c",
+                    &format!("credential.helper={}", net.helper.0.display()),
+                ]);
+            if net.allow_file {
+                command.args(["-c", "protocol.file.allow=always"]);
+            }
+        }
+    }
+    command
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = command.spawn().map_err(|_| ActRefusal::Failed)?;
+    let pipe = child.stdout.take().ok_or(ActRefusal::Failed)?;
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = pipe.take(MAX_ACT_OUTPUT + 1).read_to_end(&mut bytes);
+        (read.is_ok() && bytes.len() as u64 <= MAX_ACT_OUTPUT).then_some(bytes)
+    });
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(ActRefusal::TimedOut);
+            }
+            Err(_) => return Err(ActRefusal::Failed),
+        }
+    };
+    let bytes = reader.join().ok().flatten().ok_or(ActRefusal::Failed)?;
+    Ok(ActRan {
+        stdout: String::from_utf8(bytes).map_err(|_| ActRefusal::Failed)?,
+        success: status.success(),
+    })
+}

@@ -2,6 +2,8 @@
 //!
 //! Pattern: Test fixture (a fresh repository made with the git command).
 
+pub mod rig;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -59,6 +61,7 @@ pub fn fresh(name: &str) -> PathBuf {
     dir
 }
 
+#[allow(dead_code)]
 pub fn repo(dir: &Path) -> LocalRepository {
     LocalRepository::new(RepoPath::new(dir).expect("absolute path"), git_binary())
 }

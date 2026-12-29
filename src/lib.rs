@@ -7,9 +7,17 @@
 #![deny(missing_docs)]
 #![warn(clippy::pedantic)]
 
+mod act_command;
+mod act_config;
+mod act_report;
+mod acts;
 mod command;
 mod local;
 mod order;
+mod remotes;
 
+pub use act_command::{Helper, Token};
+pub use acts::LocalActs;
 pub use command::GitBinary;
 pub use local::LocalRepository;
+pub use remotes::{Lease, Remotes};

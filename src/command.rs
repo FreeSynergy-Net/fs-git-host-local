@@ -46,6 +46,13 @@ impl GitBinary {
     }
 }
 
+impl GitBinary {
+    /// The program's path (for the act runner of this crate).
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
 /// What a run gave.
 pub(crate) struct Ran {
     pub(crate) stdout: Vec<u8>,
