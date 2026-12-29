@@ -50,7 +50,7 @@ pub(crate) fn newest_first(facts: Vec<CommitFact>) -> Vec<CommitFact> {
 
 #[cfg(test)]
 mod tests {
-    use fs_kernel_types::Utc;
+    use fs_core_time::Utc;
     use fs_module_git::{Identity, Subject};
 
     use super::*;

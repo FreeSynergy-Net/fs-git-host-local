@@ -4,7 +4,7 @@
 //! Pattern: Strategy (a kind of `GitRead`) over the sanitized command; all text that comes back is parsed into checked values and a text
 //! that is refused makes the whole answer `Oversize` (a hostile history is not shown cut).
 
-use fs_kernel_types::Utc;
+use fs_core_time::Utc;
 use fs_module_git::{
     Ancestry, Change, ChangedPath, CommitFact, CommitId, CommitRange, GitRead, GitRefusal,
     Identity, Limit, RefName, RepoPath, Subject, TreePath,
