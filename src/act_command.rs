@@ -24,6 +24,8 @@ const MAX_TOKEN_BYTES: usize = 256;
 pub struct Helper(PathBuf);
 
 impl Helper {
+    /// The path comes from reviewed data only (a program of ours, checked like the git binary once that check exists).
+    ///
     /// # Errors
     /// [`ActRefusal::Failed`] when the path is not absolute, not an existing file, or holds a character other than letters, digits,
     /// `/`, `-`, `_`, `.` (git would hand the text to a shell).

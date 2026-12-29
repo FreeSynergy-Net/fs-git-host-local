@@ -19,29 +19,29 @@ pub(crate) fn refusal_of(report: &str) -> ActRefusal {
     }
 }
 
-/// The remote's head after the act must be the new commit, else the act did not do what it said.
+/// The remote's head after the act must be the new commit. A read-back that fails or shows another head after an accepted push is
+/// `Unconfirmed`: the remote may have changed, the caller stops and reads it.
 pub(crate) fn confirm(
-    now: Option<CommitId>,
+    now: Result<Option<CommitId>, ActRefusal>,
     reference: &RefName,
     old: Option<CommitId>,
     new: &CommitId,
 ) -> Result<Pushed, ActRefusal> {
-    if now.as_ref() == Some(new) {
-        Ok(Pushed {
+    match now {
+        Ok(Some(head)) if &head == new => Ok(Pushed {
             reference: reference.clone(),
             old,
             new: new.clone(),
-        })
-    } else {
-        Err(ActRefusal::Failed)
+        }),
+        _ => Err(ActRefusal::Unconfirmed),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use fs_module_git::ActRefusal;
+    use fs_module_git::{ActRefusal, CommitId, RefName};
 
-    use super::refusal_of;
+    use super::{confirm, refusal_of};
 
     #[test]
     fn every_porcelain_word_has_its_refusal() {
@@ -70,6 +70,20 @@ mod tests {
             ("nonsense", ActRefusal::Failed),
         ] {
             assert_eq!(refusal_of(report), wanted, "{report:?}");
+        }
+    }
+
+    #[test]
+    fn a_read_back_that_does_not_show_the_new_head_is_unconfirmed() {
+        let new = CommitId::new(&"a".repeat(40)).expect("id");
+        let other = CommitId::new(&"b".repeat(40)).expect("id");
+        let name = RefName::full("refs/heads/x").expect("ref");
+        assert!(confirm(Ok(Some(new.clone())), &name, None, &new).is_ok());
+        for now in [Ok(Some(other)), Ok(None), Err(ActRefusal::Failed)] {
+            assert_eq!(
+                confirm(now, &name, None, &new),
+                Err(ActRefusal::Unconfirmed)
+            );
         }
     }
 }

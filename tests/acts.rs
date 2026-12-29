@@ -130,6 +130,11 @@ fn a_tag_is_made_pushed_and_one_that_exists_is_refused_and_unchanged() {
         one.to_string()
     );
     assert_eq!(git(&r.bare, &["cat-file", "-t", "refs/tags/v0.1.0"]), "tag");
+    // the tag we made stays in the working repository after a push that succeeded
+    assert_eq!(
+        git(&r.work, &["rev-parse", "refs/tags/v0.1.0^{}"]),
+        one.to_string()
+    );
     assert_eq!(
         r.acts.tag_annotated(&r.to, &tag_request("v0.1.0", &two)),
         Err(ActRefusal::TagExists)

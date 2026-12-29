@@ -191,7 +191,7 @@ impl GitAct for LocalActs {
         );
         self.push(&url, &format!("{commit}:{}", branch.name()), Some(&lease))?;
         confirm(
-            self.head_on_remote(&url, branch.name())?,
+            self.head_on_remote(&url, branch.name()),
             branch.name(),
             expected_old.cloned(),
             commit,
@@ -221,7 +221,7 @@ impl GitAct for LocalActs {
         let lease = format!("{}:{expected_old}", branch.name());
         self.push(&url, &format!("{new}:{}", branch.name()), Some(&lease))?;
         confirm(
-            self.head_on_remote(&url, branch.name())?,
+            self.head_on_remote(&url, branch.name()),
             branch.name(),
             Some(expected_old.clone()),
             new,
@@ -267,13 +267,15 @@ impl GitAct for LocalActs {
             return Err(ActRefusal::TagExists);
         }
         let name = tag.name();
-        let result = self.push(&url, &format!("{name}:{name}"), Some(&format!("{name}:")));
-        let peeled = self.remote_lines(&url, name);
-        if result.is_err() || peeled.is_err() {
+        // A failed push removes the local tag we made; a push that succeeded keeps it, whatever the read-back says.
+        if let Err(refusal) = self.push(&url, &format!("{name}:{name}"), Some(&format!("{name}:")))
+        {
             let _ = self.local_run(&["tag", "-d", "--end-of-options", short], None);
+            return Err(refusal);
         }
-        result?;
-        let on_remote = peeled?
+        let on_remote = self
+            .remote_lines(&url, name)
+            .map_err(|_| ActRefusal::Unconfirmed)?
             .into_iter()
             .any(|(id, n)| n.ends_with("^{}") && id == tag.commit.as_str());
         if on_remote {
@@ -283,7 +285,7 @@ impl GitAct for LocalActs {
                 new: tag.commit.clone(),
             })
         } else {
-            Err(ActRefusal::Failed)
+            Err(ActRefusal::Unconfirmed)
         }
     }
 }

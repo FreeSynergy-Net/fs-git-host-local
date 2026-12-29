@@ -11,3 +11,6 @@
 - [ ] 29.12. The read rows of this kind (ancestor, log, changed_paths, resolve through the command) duplicate `fs-git-service` of fs-module-git (gix, in process, bounded): replace them in ONE head by the use of `fs-git-service` (`LocalActs` needs only `ancestor` and the known-commit check), no wrapper over the old rows.
 - [ ] 29.12. Rows still owed for the acts: a real remote that moves between the pre-check and the push (a kit fake that moves it), the Windows run (helper program, `NUL`), a push to a protected branch of a real host (`HostRefused`), a hostile `ls-remote` answer.
 - [ ] 29.12. The credential helper program itself (reads `FS_GIT_LEASE`, answers `get` only, prints `username` and `password`): a program of ours, checked like the git binary; not in this repo yet.
+- [ ] 29.12. The time limit kills git only: `git-remote-https` and the credential helper keep `FS_GIT_LEASE`. Run the act in its own process group (Unix: `process_group(0)` and kill the group) and in a job object (Windows) before the first release.
+- [ ] 29.12. `Helper::at` checks the path only; check the helper program like the git binary (owner, trusted folder) once the helper program exists.
+- [ ] 29.12. A real row for `HostRefused` (a protected branch of a real host or a bare repository with a `pre-receive` hook that declines): the porcelain words are read from text rows today.
