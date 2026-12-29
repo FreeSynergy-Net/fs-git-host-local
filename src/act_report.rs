@@ -4,7 +4,7 @@
 
 use fs_module_git::{ActRefusal, CommitId, Pushed, RefName};
 
-/// The porcelain report of a failed push, as a stable refusal.
+/// The porcelain report of a failed push, as a stable refusal: only a `[rejected]` or `[remote rejected]` line is a clean refusal.
 pub(crate) fn refusal_of(report: &str) -> ActRefusal {
     if report.contains("stale info") || report.contains("fetch first") {
         ActRefusal::Raced
@@ -15,7 +15,8 @@ pub(crate) fn refusal_of(report: &str) -> ActRefusal {
     } else if report.contains("rejected") {
         ActRefusal::HostRefused
     } else {
-        ActRefusal::Failed
+        // no clean `[rejected]` line: the push may have been accepted
+        ActRefusal::Unconfirmed
     }
 }
 
@@ -66,8 +67,12 @@ mod tests {
                 "!\trefs/heads/x:refs/heads/x\t[remote rejected] (protected branch hook declined)\n",
                 ActRefusal::HostRefused,
             ),
-            ("", ActRefusal::Failed),
-            ("nonsense", ActRefusal::Failed),
+            ("", ActRefusal::Unconfirmed),
+            ("nonsense", ActRefusal::Unconfirmed),
+            (
+                "fatal: unable to access (connection lost)",
+                ActRefusal::Unconfirmed,
+            ),
         ] {
             assert_eq!(refusal_of(report), wanted, "{report:?}");
         }

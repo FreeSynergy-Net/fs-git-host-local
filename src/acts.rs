@@ -162,7 +162,13 @@ impl LocalActs {
             args.push(arg);
         }
         args.extend([url, spec]);
-        let ran = self.net_run(&args, None, self.remotes.allows_file())?;
+        // Once the network part has started, only a porcelain `[rejected]` line is a clean refusal: a timeout, a lost connection or
+        // any other end may already have been accepted by the remote.
+        let ran = match self.net_run(&args, None, self.remotes.allows_file()) {
+            Ok(ran) => ran,
+            Err(ActRefusal::TimedOut) => return Err(ActRefusal::Unconfirmed),
+            Err(other) => return Err(other),
+        };
         if ran.success {
             return Ok(());
         }

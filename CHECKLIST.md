@@ -14,3 +14,4 @@
 - [ ] 29.12. The time limit kills git only: `git-remote-https` and the credential helper keep `FS_GIT_LEASE`. Run the act in its own process group (Unix: `process_group(0)` and kill the group) and in a job object (Windows) before the first release.
 - [ ] 29.12. `Helper::at` checks the path only; check the helper program like the git binary (owner, trusted folder) once the helper program exists.
 - [ ] 29.12. A real row for `HostRefused` (a protected branch of a real host or a bare repository with a `pre-receive` hook that declines): the porcelain words are read from text rows today.
+- [ ] 29.12. The feature `kit` opens a plain-folder remote and the `between` seam on the production type: a CI check that no non-dev dependency enables `kit` (and the composition root never does). A row for the time limit (an act that times out is `Unconfirmed`): needs the seconds as a kit-only setting.
