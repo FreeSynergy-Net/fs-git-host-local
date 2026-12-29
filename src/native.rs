@@ -51,10 +51,7 @@ pub(crate) fn commit_of(
     let Ok(id) = repo.rev_parse_single(format!("{name}^{{commit}}").as_str()) else {
         return Ok(None);
     };
-    let Ok(commit) = id
-        .object()
-        .and_then(|o| o.peel_to_commit().map_err(Into::into))
-    else {
+    let Ok(commit) = id.object().and_then(|o| o.peel_to_commit()) else {
         return Ok(None);
     };
     CommitId::new(&commit.id.to_string())

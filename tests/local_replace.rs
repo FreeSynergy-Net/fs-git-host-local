@@ -35,6 +35,7 @@ fn a_planted_commit_graph_file_is_not_read() {
     let graph = dir.join(".git/objects/info/commit-graph");
     assert!(graph.exists(), "the fixture wrote no graph");
     // Damaged on purpose: a graph that is read at all would be refused or would lie; the answer must come from the objects.
+    fs::remove_file(&graph).expect("git writes the graph read-only");
     fs::write(&graph, b"CGPH not a graph").expect("plant");
     let answer = repo(&dir).ancestor(&first, &second).expect("ancestor");
     assert!(answer.is_ancestor);

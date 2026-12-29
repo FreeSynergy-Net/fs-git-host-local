@@ -63,7 +63,10 @@ pub(crate) fn facts(
         if out.len() == limit.get() as usize {
             return Err(GitRefusal::TooMany { limit: limit.get() });
         }
-        let commit = repo.find_commit(info.id).map_err(|_| GitRefusal::Failed)?;
+        // A commit that cannot be read as a commit is a damaged or hostile history: the whole answer is refused, never cut.
+        let commit = repo
+            .find_commit(info.id)
+            .map_err(|_| GitRefusal::Oversize)?;
         out.push(fact(&commit)?);
     }
     Ok(out)
