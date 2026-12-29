@@ -11,6 +11,8 @@ mod act_command;
 mod act_config;
 mod act_report;
 mod acts;
+#[cfg(feature = "kit")]
+mod acts_kit;
 mod command;
 mod local;
 mod order;

@@ -191,9 +191,17 @@ pub(crate) fn run_act(
             Err(_) => return Err(ActRefusal::Failed),
         }
     };
-    let bytes = reader.join().ok().flatten().ok_or(ActRefusal::Failed)?;
-    Ok(ActRan {
-        stdout: String::from_utf8(bytes).map_err(|_| ActRefusal::Failed)?,
+    // The process has ended. An answer we cannot read (over the bound, not UTF-8, a lost reader) is a run that did not succeed with NO
+    // report: a push then ends as `Unconfirmed`, never as a clean refusal.
+    let unread = ActRan {
+        stdout: String::new(),
+        success: false,
+    };
+    let Some(bytes) = reader.join().ok().flatten() else {
+        return Ok(unread);
+    };
+    Ok(String::from_utf8(bytes).map_or(unread, |stdout| ActRan {
+        stdout,
         success: status.success(),
-    })
+    }))
 }

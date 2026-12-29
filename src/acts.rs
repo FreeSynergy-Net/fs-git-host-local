@@ -26,9 +26,10 @@ pub struct LocalActs {
     remotes: Remotes,
     helper: Helper,
     lease: Box<dyn Lease>,
+    pub(crate) push_seconds: u64,
     /// Rows only: runs between the read of the remote's head and the push (the remote moves here).
     #[cfg(feature = "kit")]
-    between: Option<Box<dyn Fn() + Send + Sync>>,
+    pub(crate) between: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl LocalActs {
@@ -47,17 +48,10 @@ impl LocalActs {
             remotes,
             helper,
             lease,
+            push_seconds: ACT_SECONDS,
             #[cfg(feature = "kit")]
             between: None,
         }
-    }
-
-    /// Rows only: a function that runs after the head of the remote was read and before the push.
-    #[cfg(feature = "kit")]
-    #[must_use]
-    pub fn with_between(mut self, between: Box<dyn Fn() + Send + Sync>) -> Self {
-        self.between = Some(between);
-        self
     }
 
     fn checked_repository(&self) -> Result<(), ActRefusal> {
@@ -77,13 +71,13 @@ impl LocalActs {
         &self,
         args: &[&str],
         identity: Option<(&str, &str)>,
-        allow_file: bool,
+        seconds: u64,
     ) -> Result<ActRan, ActRefusal> {
         let token = self.lease.token()?;
         let net = Net {
             helper: &self.helper,
             token: &token,
-            allow_file,
+            allow_file: self.remotes.allows_file(),
         };
         run_act(
             &self.git,
@@ -91,7 +85,7 @@ impl LocalActs {
             args,
             identity,
             Some(&net),
-            ACT_SECONDS,
+            seconds,
         )
     }
 
@@ -120,7 +114,7 @@ impl LocalActs {
         let ran = self.net_run(
             &["ls-remote", url, reference.as_str(), &peeled],
             None,
-            self.remotes.allows_file(),
+            ACT_SECONDS,
         )?;
         if !ran.success {
             return Err(ActRefusal::Failed);
@@ -164,7 +158,7 @@ impl LocalActs {
         args.extend([url, spec]);
         // Once the network part has started, only a porcelain `[rejected]` line is a clean refusal: a timeout, a lost connection or
         // any other end may already have been accepted by the remote.
-        let ran = match self.net_run(&args, None, self.remotes.allows_file()) {
+        let ran = match self.net_run(&args, None, self.push_seconds) {
             Ok(ran) => ran,
             Err(ActRefusal::TimedOut) => return Err(ActRefusal::Unconfirmed),
             Err(other) => return Err(other),
@@ -273,10 +267,13 @@ impl GitAct for LocalActs {
             return Err(ActRefusal::TagExists);
         }
         let name = tag.name();
-        // A failed push removes the local tag we made; a push that succeeded keeps it, whatever the read-back says.
+        // The local tag we made goes only when the remote CLEARLY refused; after a push that succeeded, or one that may have been
+        // accepted (`Unconfirmed`), it stays.
         if let Err(refusal) = self.push(&url, &format!("{name}:{name}"), Some(&format!("{name}:")))
         {
-            let _ = self.local_run(&["tag", "-d", "--end-of-options", short], None);
+            if refusal != ActRefusal::Unconfirmed {
+                let _ = self.local_run(&["tag", "-d", "--end-of-options", short], None);
+            }
             return Err(refusal);
         }
         let on_remote = self

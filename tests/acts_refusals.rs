@@ -136,3 +136,19 @@ fn a_remote_that_moves_between_the_read_and_the_push_is_raced_and_stays_as_it_mo
     );
     assert_eq!(remote_head(&r.bare, "refs/heads/main"), Some(moved));
 }
+
+#[test]
+fn a_tag_push_that_times_out_is_unconfirmed_and_the_local_tag_stays() {
+    let r = rig("timeout");
+    let one = commit(&r.work, "a.txt", "1", "one");
+    // zero seconds for the PUSH only: it is ended at once, as a lost connection would end it; the remote may or may not have the tag
+    let acts = r.acts.with_push_seconds(0);
+    assert_eq!(
+        acts.tag_annotated(&r.to, &tag_request("v0.3.0", &one)),
+        Err(ActRefusal::Unconfirmed)
+    );
+    assert_eq!(
+        git(&r.work, &["rev-parse", "refs/tags/v0.3.0^{}"]),
+        one.to_string()
+    );
+}
