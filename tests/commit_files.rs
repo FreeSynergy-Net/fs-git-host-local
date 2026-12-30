@@ -196,3 +196,54 @@ fn a_file_under_a_file_or_a_file_over_a_folder_of_the_parent_is_refused_and_chan
     }
     assert_eq!(git(&r.work, &["rev-parse", "HEAD"]), head.as_str());
 }
+
+#[test]
+fn a_removal_of_a_missing_path_or_a_folder_is_refused_and_a_file_is_removed() {
+    let r = rig("commit-removes");
+    std::fs::create_dir_all(r.work.join("dir")).expect("dir");
+    commit(&r.work, "dir/inner.txt", "1", "one");
+    commit(&r.work, "plain.txt", "1", "two");
+    let head = fs_module_git::CommitId::new(&git(&r.work, &["rev-parse", "HEAD"])).expect("id");
+    let acts = r.acts.with_identity(who());
+    for bad in ["nothing.txt", "dir"] {
+        let change = TreeChange::new(vec![], vec![path(bad)]).expect("change");
+        assert_eq!(
+            acts.commit_files(Some(&head), &change, &message()),
+            Err(ActRefusal::UnknownPath),
+            "{bad}"
+        );
+    }
+    // without a parent there is nothing to remove
+    let change = TreeChange::new(vec![], vec![path("plain.txt")]).expect("change");
+    assert_eq!(
+        acts.commit_files(None, &change, &message()),
+        Err(ActRefusal::UnknownPath)
+    );
+    let change = TreeChange::new(vec![], vec![path("plain.txt")]).expect("change");
+    let made = acts
+        .commit_files(Some(&head), &change, &message())
+        .expect("a file is removed");
+    assert_eq!(
+        git(&r.work, &["ls-tree", "-r", "--name-only", made.as_str()]),
+        "dir/inner.txt"
+    );
+}
+
+#[test]
+fn a_probe_folder_does_not_stay_behind_when_the_fetch_fails() {
+    let r = rig("probe-error");
+    commit(&r.work, "a.txt", "1", "one");
+    // the remote folder does not exist: the read fails after the probe was made
+    std::fs::remove_dir_all(&r.bare).expect("remove remote");
+    let _ = futures::executor::block_on(fs_module_git::RemoteRead::remote_ref(
+        &r.acts,
+        &r.to,
+        &support::rig::full("refs/tags/v1"),
+    ));
+    let left = std::fs::read_dir(r.work.join(".git"))
+        .expect("git dir")
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().starts_with("fs-probe-"))
+        .count();
+    assert_eq!(left, 0);
+}

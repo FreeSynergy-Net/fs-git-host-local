@@ -48,6 +48,18 @@ impl LocalActs {
         if let Some(parent) = parent {
             self.known(parent)?;
         }
+        // a removal names a FILE of the parent: a missing path or a folder is refused, never the silent no-op of `--force-remove`
+        for path in change.removes() {
+            let text = std::str::from_utf8(path.as_bytes()).map_err(|_| ActRefusal::Failed)?;
+            let kind = parent.and_then(|parent| {
+                self.local_run(&["cat-file", "-t", &format!("{parent}:{text}")], None)
+                    .ok()
+                    .filter(|ran| ran.success)
+            });
+            if kind.is_none_or(|ran| ran.stdout.trim() != "blob") {
+                return Err(ActRefusal::UnknownPath);
+            }
+        }
         let scratch = self.probe()?;
         let index = scratch.0.join("index");
         if let Some(parent) = parent {

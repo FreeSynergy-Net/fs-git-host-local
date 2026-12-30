@@ -39,6 +39,8 @@ impl LocalActs {
         let folder = PathBuf::from(git_dir.stdout.trim())
             .join(format!("fs-probe-{}-{nanos}", std::process::id()));
         let probe = Probe(folder);
+        // the folder is made here, exclusively: a name that exists already is never reused
+        std::fs::create_dir(&probe.0).map_err(|_| ActRefusal::Failed)?;
         let made = self.local_run(&["init", "--bare", "-q", &probe.0.to_string_lossy()], None)?;
         if made.success {
             Ok(probe)
