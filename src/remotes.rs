@@ -83,8 +83,9 @@ impl Remotes {
     }
 }
 
-/// Where the ticket of one network run comes from: the vault door, per run and per repository. A ticket is an OPAQUE, non-secret capability
-/// bound to one repository and a short expiry; the vault turns it into the credential when the credential helper asks. This kind never holds
+/// Where the ticket of one network run comes from: the vault door, per run and per repository. A ticket is an OPAQUE BEARER capability (it is as
+/// sensitive as the credential for its lifetime: logged nowhere, in no argument); the door binds it to one repository, one redeem and a
+/// short expiry; the vault turns it into the credential when the credential helper asks. This kind never holds
 /// a secret.
 pub trait Lease: Send + Sync {
     /// A ticket for ONE git run against `repo`.

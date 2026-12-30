@@ -1,0 +1,16 @@
+# The gate on the Windows runner of fs-release (windows-2022), as a caller of _windows-check.yml (pinned to a full fs-release commit, never @main).
+name: windows
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      cache: { type: boolean, default: true, description: "Rust cache on; false = cold run (the evidence for a tag)" }
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: FreeSynergy-Net/fs-tool-release/.github/workflows/_windows-check.yml@20f5a8d9a50ff5f8c87a7b9b72dcf3d6b15b680f
+    with:
+      cache: ${{ github.event_name != 'workflow_dispatch' || inputs.cache }}
