@@ -17,7 +17,7 @@ use fs_module_git::{
 use super::LocalActs;
 
 /// A scratch repository that is removed when it goes out of scope.
-struct Probe(PathBuf);
+pub(super) struct Probe(pub(super) PathBuf);
 
 impl Drop for Probe {
     fn drop(&mut self) {
@@ -26,7 +26,7 @@ impl Drop for Probe {
 }
 
 impl LocalActs {
-    fn probe(&self) -> Result<Probe, ActRefusal> {
+    pub(super) fn probe(&self) -> Result<Probe, ActRefusal> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());

@@ -1,0 +1,115 @@
+//! `LocalActs` as a `git.commit` kind: ONE commit from files given as bytes, built with git plumbing in a scratch index inside the git folder
+//! of the registered repository. The blobs are hashed with `--no-filters` (no attribute, no clean filter), the index is a scratch file (the
+//! repository's own index and working tree are never read or written), every file has mode 100644, the author and committer are the identity
+//! the kind is registered with. No ref moves and nothing is pushed.
+//!
+//! Pattern: Strategy (a kind behind `GitCommit`) over Facade (`run_act_env`).
+
+use std::path::Path;
+
+use fs_module_git::{ActRefusal, CommitId, GitCommit, SetName, Subject, TreeChange};
+
+use super::LocalActs;
+use crate::act_command::{ActRan, run_act_env};
+
+const SECONDS: u64 = 120;
+
+impl LocalActs {
+    fn plumbing(
+        &self,
+        index: &Path,
+        args: &[&str],
+        who: Option<(&str, &str)>,
+    ) -> Result<ActRan, ActRefusal> {
+        let ran = run_act_env(
+            &self.git,
+            self.path.as_path(),
+            args,
+            who,
+            None,
+            SECONDS,
+            &[("GIT_INDEX_FILE", index)],
+        )?;
+        if ran.success {
+            Ok(ran)
+        } else {
+            Err(ActRefusal::Failed)
+        }
+    }
+
+    fn build_commit(
+        &self,
+        parent: Option<&CommitId>,
+        change: &TreeChange,
+        message: &Subject,
+        who: (&str, &str),
+    ) -> Result<CommitId, ActRefusal> {
+        self.checked_repository()?;
+        if let Some(parent) = parent {
+            self.known(parent)?;
+        }
+        let scratch = self.probe()?;
+        let index = scratch.0.join("index");
+        if let Some(parent) = parent {
+            self.plumbing(&index, &["read-tree", parent.as_str()], None)?;
+        }
+        for (n, (path, bytes)) in change.files().iter().enumerate() {
+            let text = std::str::from_utf8(path.as_bytes()).map_err(|_| ActRefusal::Failed)?;
+            let source = scratch.0.join(format!("blob-{n}"));
+            std::fs::write(&source, bytes).map_err(|_| ActRefusal::Failed)?;
+            let hashed = self.plumbing(
+                &index,
+                &[
+                    "hash-object",
+                    "-w",
+                    "--no-filters",
+                    &source.to_string_lossy(),
+                ],
+                None,
+            )?;
+            let id = hashed.stdout.trim();
+            CommitId::new(id).map_err(|_| ActRefusal::Failed)?;
+            self.plumbing(
+                &index,
+                &[
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    &format!("100644,{id},{text}"),
+                ],
+                None,
+            )?;
+        }
+        for path in change.removes() {
+            let text = std::str::from_utf8(path.as_bytes()).map_err(|_| ActRefusal::Failed)?;
+            self.plumbing(
+                &index,
+                &["update-index", "--force-remove", "--", text],
+                None,
+            )?;
+        }
+        let tree = self.plumbing(&index, &["write-tree"], None)?;
+        let tree = tree.stdout.trim().to_owned();
+        let mut args = vec!["commit-tree", tree.as_str()];
+        if let Some(parent) = parent {
+            args.extend(["-p", parent.as_str()]);
+        }
+        args.extend(["-m", message.as_str()]);
+        let made = self.plumbing(&index, &args, Some(who))?;
+        CommitId::new(made.stdout.trim()).map_err(|_| ActRefusal::Failed)
+    }
+}
+
+impl GitCommit for LocalActs {
+    fn commit_files(
+        &self,
+        parent: Option<&CommitId>,
+        change: &TreeChange,
+        message: &Subject,
+    ) -> Result<CommitId, ActRefusal> {
+        let Some(identity) = &self.identity else {
+            return Err(ActRefusal::DeclaredAway(SetName::GitCommit));
+        };
+        self.build_commit(parent, change, message, (identity.name(), identity.email()))
+    }
+}

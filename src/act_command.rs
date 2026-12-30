@@ -90,6 +90,7 @@ fn sanitized(
     args: &[&str],
     identity: Option<(&str, &str)>,
     net: Option<&Net<'_>>,
+    extra_env: &[(&str, &Path)],
 ) -> Command {
     let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let mut command = Command::new(git.path());
@@ -106,6 +107,9 @@ fn sanitized(
         .env("GIT_NO_LAZY_FETCH", "1");
     if let Some(dir) = git.path().parent() {
         command.env("PATH", dir);
+    }
+    for (key, value) in extra_env {
+        command.env(key, value);
     }
     if let Some((name, email)) = identity {
         command
@@ -187,7 +191,20 @@ pub(crate) fn run_act(
     net: Option<&Net<'_>>,
     seconds: u64,
 ) -> Result<ActRan, ActRefusal> {
-    let mut command = sanitized(git, repo, args, identity, net);
+    run_act_env(git, repo, args, identity, net, seconds, &[])
+}
+
+/// The same with more environment variables for the child (a scratch index file: `GIT_INDEX_FILE`); the keys are the caller's fixed words.
+pub(crate) fn run_act_env(
+    git: &GitBinary,
+    repo: &Path,
+    args: &[&str],
+    identity: Option<(&str, &str)>,
+    net: Option<&Net<'_>>,
+    seconds: u64,
+    extra_env: &[(&str, &Path)],
+) -> Result<ActRan, ActRefusal> {
+    let mut command = sanitized(git, repo, args, identity, net, extra_env);
     let mut child = command.spawn().map_err(|_| ActRefusal::Failed)?;
     // From here the process exists and may reach the remote: an end we cannot read is `Unconfirmed`, never a clean `Failed`.
     let Some(pipe) = child.stdout.take() else {

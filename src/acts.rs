@@ -26,6 +26,8 @@ pub struct LocalActs {
     remotes: Remotes,
     helper: Helper,
     lease: Box<dyn Lease>,
+    /// The author and committer of the commits this kind builds (`git.commit`); none: that set is declared away.
+    pub(crate) identity: Option<fs_module_git::Identity>,
     pub(crate) push_seconds: u64,
     /// Rows only: runs between the read of the remote's head and the push (the remote moves here).
     #[cfg(feature = "kit")]
@@ -48,10 +50,18 @@ impl LocalActs {
             remotes,
             helper,
             lease,
+            identity: None,
             push_seconds: ACT_SECONDS,
             #[cfg(feature = "kit")]
             between: None,
         }
+    }
+
+    /// The identity of the commits `commit_files` builds (never an argument of the call).
+    #[must_use]
+    pub fn with_identity(mut self, identity: fs_module_git::Identity) -> Self {
+        self.identity = Some(identity);
+        self
     }
 
     pub(crate) fn checked_repository(&self) -> Result<(), ActRefusal> {
@@ -176,6 +186,8 @@ impl LocalActs {
     }
 }
 
+#[path = "commit_files.rs"]
+mod commit_files;
 #[path = "remote_read.rs"]
 mod remote_read;
 
