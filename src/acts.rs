@@ -5,19 +5,19 @@
 //! Pattern: Strategy (a kind behind `GitAct`) over Facade (`run_act`).
 
 use fs_module_git::{
-    ActRefusal, Branch, CommitId, GitAct, GitRead, GitRefusal, HostRepo, Pushed, RefName, RepoPath,
+    ActRefusal, Branch, CommitId, GitAct, GitRead, GitRefusal, HostRepo, Pushed, RepoPath,
     TagRequest, UnreviewedBranch,
 };
 
 use crate::act_command::{ActRan, Helper, Net, run_act};
 use crate::act_config::check_git_dir;
-use crate::act_report::{confirm, refusal_of};
+use crate::act_report::confirm;
 use crate::command::GitBinary;
 use crate::local::LocalRepository;
 use crate::remotes::{Lease, Remotes};
 
 /// The seconds one git run of an act may take.
-const ACT_SECONDS: u64 = 120;
+pub(super) const ACT_SECONDS: u64 = 120;
 
 /// The acts on one local repository towards the reviewed remotes.
 pub struct LocalActs {
@@ -118,74 +118,10 @@ impl LocalActs {
             ACT_SECONDS,
         )
     }
-
-    /// The remote's heads of `reference` as `(id, name)` lines (`name^{}` is the peeled commit of a tag).
-    pub(crate) fn remote_lines(
-        &self,
-        url: &str,
-        reference: &RefName,
-    ) -> Result<Vec<(String, String)>, ActRefusal> {
-        let peeled = format!("{reference}^{{}}");
-        let ran = self.net_run(
-            &["ls-remote", url, reference.as_str(), &peeled],
-            None,
-            ACT_SECONDS,
-        )?;
-        if !ran.success {
-            return Err(ActRefusal::Failed);
-        }
-        Ok(ran
-            .stdout
-            .lines()
-            .filter_map(|l| l.split_once('\t'))
-            .map(|(id, name)| (id.to_owned(), name.to_owned()))
-            .collect())
-    }
-
-    fn head_on_remote(
-        &self,
-        url: &str,
-        reference: &RefName,
-    ) -> Result<Option<CommitId>, ActRefusal> {
-        let lines = self.remote_lines(url, reference)?;
-        lines
-            .iter()
-            .find(|(_, name)| name == reference.as_str())
-            .map(|(id, _)| CommitId::new(id).map_err(|_| ActRefusal::Failed))
-            .transpose()
-    }
-
-    #[cfg_attr(not(feature = "kit"), allow(clippy::unused_self))]
-    fn between_read_and_push(&self) {
-        #[cfg(feature = "kit")]
-        if let Some(between) = &self.between {
-            between();
-        }
-    }
-
-    /// The push itself: ONE refspec, optionally a lease on the expected head. The answer is read back from the remote.
-    fn push(&self, url: &str, spec: &str, lease: Option<&str>) -> Result<(), ActRefusal> {
-        self.between_read_and_push();
-        let lease_arg = lease.map(|l| format!("--force-with-lease={l}"));
-        let mut args = vec!["push", "--porcelain"];
-        if let Some(arg) = &lease_arg {
-            args.push(arg);
-        }
-        args.extend([url, spec]);
-        // Once the network part has started, only a porcelain `[rejected]` line is a clean refusal: a timeout, a lost connection or
-        // any other end may already have been accepted by the remote.
-        let ran = match self.net_run(&args, None, self.push_seconds) {
-            Ok(ran) => ran,
-            Err(ActRefusal::TimedOut) => return Err(ActRefusal::Unconfirmed),
-            Err(other) => return Err(other),
-        };
-        if ran.success {
-            return Ok(());
-        }
-        Err(refusal_of(&ran.stdout))
-    }
 }
 
+#[path = "act_remote.rs"]
+mod act_remote;
 #[path = "commit_files.rs"]
 mod commit_files;
 #[path = "remote_read.rs"]

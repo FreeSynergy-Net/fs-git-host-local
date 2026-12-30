@@ -15,6 +15,7 @@ use fs_module_git::{
 };
 
 use super::LocalActs;
+use crate::act_command::run_act;
 
 /// A scratch repository that is removed when it goes out of scope.
 pub(super) struct Probe(pub(super) PathBuf);
@@ -30,10 +31,12 @@ impl LocalActs {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let folder = self
-            .path
-            .as_path()
-            .join(".git")
+        // the git folder of THIS repository, whatever its shape (a bare repository has no `.git` below it)
+        let git_dir = self.local_run(&["rev-parse", "--absolute-git-dir"], None)?;
+        if !git_dir.success || git_dir.stdout.trim().is_empty() {
+            return Err(ActRefusal::Failed);
+        }
+        let folder = PathBuf::from(git_dir.stdout.trim())
             .join(format!("fs-probe-{}-{nanos}", std::process::id()));
         let probe = Probe(folder);
         let made = self.local_run(&["init", "--bare", "-q", &probe.0.to_string_lossy()], None)?;
@@ -50,14 +53,25 @@ impl LocalActs {
         let spec = format!("+{name}:refs/probe/tag");
         let fetched = self.net_run_in(
             &probe.0,
-            &["fetch", "-q", "--no-tags", "--depth=1", url, &spec],
+            &[
+                "fetch",
+                "-q",
+                "--no-tags",
+                "--depth=1",
+                "--filter=tree:0",
+                url,
+                &spec,
+            ],
             None,
             120,
         )?;
         if !fetched.success {
             return Err(ActRefusal::Failed);
         }
-        let kind = self.in_probe(&probe, &["cat-file", "-t", id])?;
+        // an object the filtered fetch left out (a tree) is none of the two kinds we accept: it exists, so it is `Other`
+        let Ok(kind) = self.in_probe(&probe, &["cat-file", "-t", id]) else {
+            return Ok(RemoteRef::Other);
+        };
         let id = CommitId::new(id).map_err(|_| ActRefusal::Failed)?;
         match kind.trim() {
             "commit" => Ok(RemoteRef::Commit(id)),
@@ -77,8 +91,9 @@ impl LocalActs {
         }
     }
 
+    /// A read of the probe repository: LOCAL only, no network, so no lease or token reaches it.
     fn in_probe(&self, probe: &Probe, args: &[&str]) -> Result<String, ActRefusal> {
-        let ran = self.net_run_in(&probe.0, args, None, 60)?;
+        let ran = run_act(&self.git, &probe.0, args, None, None, 60)?;
         if ran.success {
             Ok(ran.stdout)
         } else {
