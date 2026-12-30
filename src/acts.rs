@@ -141,6 +141,7 @@ impl LocalActs {
             .transpose()
     }
 
+    #[cfg_attr(not(feature = "kit"), allow(clippy::unused_self))]
     fn between_read_and_push(&self) {
         #[cfg(feature = "kit")]
         if let Some(between) = &self.between {
