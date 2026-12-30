@@ -33,7 +33,8 @@ impl Helper {
                 || matches!(b, b'/' | b'-' | b'_' | b'.')
                 || (cfg!(windows) && n == 1 && b == b':')
         });
-        if path.is_absolute() && plain && path.is_file() {
+        // a UNC path (`//server/share`) is no local file
+        if path.is_absolute() && plain && !value.starts_with("//") && path.is_file() {
             Ok(Self(path))
         } else {
             Err(ActRefusal::Failed)

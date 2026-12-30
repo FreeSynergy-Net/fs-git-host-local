@@ -214,8 +214,8 @@ mod tests {
     #[test]
     fn the_network_child_gets_a_ticket_and_no_secret_variable() {
         let git = GitBinary::discover(&std::env::var_os("PATH").expect("PATH")).expect("git");
-        // any plain absolute file does as the helper program here: the command is only built, never run
-        let helper = Helper::at(git.path().to_path_buf()).expect("a plain absolute file");
+        // any path does as the helper program here: the command is only built, never run (the git path of Windows has blanks `at` refuses)
+        let helper = Helper(git.path().to_path_buf());
         let ticket = Ticket::new("ticket_abc-1").expect("ticket");
         let net = Net {
             helper: &helper,
