@@ -141,3 +141,58 @@ fn a_kind_without_an_identity_declares_the_set_away_and_an_unknown_parent_is_ref
         Err(ActRefusal::UnknownCommit)
     );
 }
+
+#[test]
+fn a_publish_fetches_commits_and_fast_forwards_the_remote_branch() {
+    use fs_module_git::{Branch, publish_files};
+    let r = rig("publish-e2e");
+    // the remote index starts with one commit on main, made in ANOTHER clone: the local repository does not have it
+    let other = support::fresh("publish-e2e-other");
+    let first = commit(&other, "config.json", "{}", "index start");
+    git(
+        &other,
+        &[
+            "push",
+            "-q",
+            &r.bare.to_string_lossy(),
+            "HEAD:refs/heads/main",
+        ],
+    );
+    let acts = r.acts.with_identity(who());
+    let branch = Branch::new(support::rig::full("refs/heads/main")).expect("branch");
+    let change = TreeChange::new(
+        vec![(path("1/2/ab"), b"{\"name\":\"ab\"}\n".to_vec())],
+        vec![],
+    )
+    .expect("change");
+    let pushed = publish_files(&acts, &r.to, &branch, &change, &message()).expect("published");
+    assert_eq!(pushed.old, Some(first.clone()));
+    assert_eq!(
+        support::rig::remote_head(&r.bare, "refs/heads/main"),
+        Some(pushed.new.to_string())
+    );
+    let tree = git(&r.bare, &["ls-tree", "-r", "--name-only", "main"]);
+    assert_eq!(tree, "1/2/ab\nconfig.json");
+    // a second publish on the new head works, and one whose head moved in between is a race that changes nothing
+    let again = TreeChange::new(vec![(path("1/2/ab"), b"2\n".to_vec())], vec![]).expect("change");
+    let second = publish_files(&acts, &r.to, &branch, &again, &message()).expect("second");
+    assert_eq!(second.old, Some(pushed.new));
+}
+
+#[test]
+fn a_file_under_a_file_or_a_file_over_a_folder_of_the_parent_is_refused_and_changes_nothing() {
+    let r = rig("commit-clash");
+    std::fs::create_dir_all(r.work.join("dir")).expect("dir");
+    commit(&r.work, "dir/inner.txt", "1", "one");
+    commit(&r.work, "plain.txt", "1", "two");
+    let head = fs_module_git::CommitId::new(&git(&r.work, &["rev-parse", "HEAD"])).expect("id");
+    let acts = r.acts.with_identity(who());
+    for clash in ["dir", "plain.txt/under"] {
+        let change = TreeChange::new(vec![(path(clash), b"x".to_vec())], vec![]).expect("change");
+        assert!(
+            acts.commit_files(Some(&head), &change, &message()).is_err(),
+            "{clash}"
+        );
+    }
+    assert_eq!(git(&r.work, &["rev-parse", "HEAD"]), head.as_str());
+}

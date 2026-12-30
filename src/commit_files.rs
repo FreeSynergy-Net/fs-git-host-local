@@ -113,3 +113,41 @@ impl GitCommit for LocalActs {
         self.build_commit(parent, change, message, (identity.name(), identity.email()))
     }
 }
+
+impl fs_module_git::GitFetch for LocalActs {
+    fn fetch_head(
+        &self,
+        from: &fs_module_git::HostRepo,
+        branch: &fs_module_git::Branch,
+    ) -> Result<Option<CommitId>, ActRefusal> {
+        let url = self.remotes.url_of(from)?;
+        self.checked_repository()?;
+        let name = branch.name();
+        let Some((id, _)) = self
+            .remote_lines(&url, name)?
+            .into_iter()
+            .find(|(_, n)| n == name.as_str())
+        else {
+            return Ok(None);
+        };
+        let id = CommitId::new(&id).map_err(|_| ActRefusal::Failed)?;
+        let ran = self.net_run(
+            &[
+                "fetch",
+                "-q",
+                "--no-tags",
+                "--no-write-fetch-head",
+                &url,
+                name.as_str(),
+            ],
+            None,
+            SECONDS,
+        )?;
+        if !ran.success {
+            return Err(ActRefusal::Failed);
+        }
+        // the head moved between the read of the name and the fetch: the objects of the id we read are not here
+        self.known(&id).map_err(|_| ActRefusal::Raced)?;
+        Ok(Some(id))
+    }
+}
