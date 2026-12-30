@@ -54,7 +54,7 @@ impl LocalActs {
         }
     }
 
-    fn checked_repository(&self) -> Result<(), ActRefusal> {
+    pub(crate) fn checked_repository(&self) -> Result<(), ActRefusal> {
         check_git_dir(self.path.as_path())
     }
 
@@ -67,8 +67,19 @@ impl LocalActs {
         }
     }
 
-    fn net_run(
+    pub(crate) fn net_run(
         &self,
+        args: &[&str],
+        identity: Option<(&str, &str)>,
+        seconds: u64,
+    ) -> Result<ActRan, ActRefusal> {
+        self.net_run_in(self.path.as_path(), args, identity, seconds)
+    }
+
+    /// The same, with git started in another folder (the probe folder of a remote read).
+    pub(crate) fn net_run_in(
+        &self,
+        folder: &std::path::Path,
         args: &[&str],
         identity: Option<(&str, &str)>,
         seconds: u64,
@@ -80,14 +91,7 @@ impl LocalActs {
             allow_file: self.remotes.allows_file(),
             organisations: self.remotes.organisation_list(),
         };
-        run_act(
-            &self.git,
-            self.path.as_path(),
-            args,
-            identity,
-            Some(&net),
-            seconds,
-        )
+        run_act(&self.git, folder, args, identity, Some(&net), seconds)
     }
 
     fn local_run(
@@ -106,7 +110,7 @@ impl LocalActs {
     }
 
     /// The remote's heads of `reference` as `(id, name)` lines (`name^{}` is the peeled commit of a tag).
-    fn remote_lines(
+    pub(crate) fn remote_lines(
         &self,
         url: &str,
         reference: &RefName,
@@ -171,6 +175,9 @@ impl LocalActs {
         Err(refusal_of(&ran.stdout))
     }
 }
+
+#[path = "remote_read.rs"]
+mod remote_read;
 
 impl GitAct for LocalActs {
     fn push_branch(
