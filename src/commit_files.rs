@@ -144,6 +144,7 @@ impl fs_module_git::GitFetch for LocalActs {
         };
         let id = CommitId::new(&id).map_err(|_| ActRefusal::Failed)?;
         let ran = self.net_run(
+            &url,
             &[
                 "fetch",
                 "-q",

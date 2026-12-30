@@ -54,6 +54,7 @@ impl LocalActs {
         let probe = self.probe()?;
         let spec = format!("+{name}:refs/probe/tag");
         let fetched = self.net_run_in(
+            url,
             &probe.0,
             &[
                 "fetch",

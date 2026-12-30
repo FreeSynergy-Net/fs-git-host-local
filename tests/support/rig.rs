@@ -7,7 +7,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fs_git_host_local::{Helper, Lease, LocalActs, Remotes, Token};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use fs_git_host_local::{Helper, Lease, LocalActs, Remotes, Ticket};
 use fs_module_git::{
     ActRefusal, CommitId, HostRepo, Identity, RefName, RepoPath, Subject, TagRequest,
     UnreviewedBranch,
@@ -17,15 +20,26 @@ use super::{base, fresh, git, git_binary};
 
 pub const SECRET: &str = "faketoken0123456789";
 
-pub struct Fake;
+/// The lease of the rows: every ticket is counted when it is taken and when it is ended.
+#[derive(Clone, Default)]
+pub struct Fake {
+    pub taken: Arc<AtomicUsize>,
+    pub ended: Arc<AtomicUsize>,
+}
 
 impl Lease for Fake {
-    fn token(&self) -> Result<Token, ActRefusal> {
-        Token::new(SECRET)
+    fn ticket(&self, _: &HostRepo) -> Result<Ticket, ActRefusal> {
+        self.taken.fetch_add(1, Ordering::SeqCst);
+        Ticket::new(SECRET)
+    }
+
+    fn end(&self, _: Ticket) {
+        self.ended.fetch_add(1, Ordering::SeqCst);
     }
 }
 
 pub struct Rig {
+    pub lease: Fake,
     pub work: PathBuf,
     pub bare: PathBuf,
     pub acts: LocalActs,
@@ -41,14 +55,16 @@ pub fn rig(name: &str) -> Rig {
     let helper_file = base().join("helper.sh");
     fs::write(&helper_file, "#!/bin/sh\nexit 0\n").expect("helper");
     let to = HostRepo::new("FreeSynergy-Net", "rows").expect("repo");
+    let lease = Fake::default();
     let acts = LocalActs::new(
         RepoPath::new(&work).expect("path"),
         git_binary(),
         Remotes::folder_for_rows(to.clone(), &bare),
         Helper::at(helper_file).expect("helper"),
-        Box::new(Fake),
+        Box::new(lease.clone()),
     );
     Rig {
+        lease,
         work,
         bare,
         acts,

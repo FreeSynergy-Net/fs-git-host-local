@@ -1,10 +1,10 @@
-//! The reviewed remotes and the lease: where an act may go and where its token comes from.
+//! The reviewed remotes and the lease: where an act may go and where its ticket comes from.
 //!
-//! Pattern: Registry (the reviewed rows) and Port (`Lease`, taken per call from the vault door).
+//! Pattern: Registry (the reviewed rows) and Port (`Lease`: a ticket per network run, from the vault door).
 
 use fs_module_git::{ActRefusal, HostRepo};
 
-use crate::act_command::Token;
+use crate::act_command::Ticket;
 
 /// The organisations whose repositories an act may reach: the URL is built here from a checked `HostRepo`, so it is always
 /// `https://github.com/<organisation>/<name>.git` (no userinfo, no port, no other host); any other owner is `ForeignRemote`.
@@ -57,6 +57,22 @@ impl Remotes {
         }
     }
 
+    /// The repository a URL made by [`Self::url_of`] belongs to (the lease is asked per repository).
+    pub(crate) fn repo_of(&self, url: &str) -> Option<HostRepo> {
+        if let Some((known, folder)) = &self.folder {
+            return (folder == url).then(|| known.clone());
+        }
+        let rest = url
+            .strip_prefix("https://github.com/")?
+            .strip_suffix(".git")?;
+        let (owner, name) = rest.split_once('/')?;
+        self.organisations
+            .iter()
+            .any(|o| o == owner)
+            .then(|| HostRepo::new(owner, name).ok())
+            .flatten()
+    }
+
     /// The organisations as the comma list the credential helper reads.
     pub(crate) fn organisation_list(&self) -> String {
         self.organisations.join(",")
@@ -67,11 +83,16 @@ impl Remotes {
     }
 }
 
-/// Where the token of one act comes from (a lease of the vault door, taken per call; the kind keeps none).
+/// Where the ticket of one network run comes from: the vault door, per run and per repository. A ticket is an OPAQUE, non-secret capability
+/// bound to one repository and a short expiry; the vault turns it into the credential when the credential helper asks. This kind never holds
+/// a secret.
 pub trait Lease: Send + Sync {
-    /// The token for this call.
+    /// A ticket for ONE git run against `repo`.
     ///
     /// # Errors
     /// [`ActRefusal::Failed`] when there is none.
-    fn token(&self) -> Result<Token, ActRefusal>;
+    fn ticket(&self, repo: &HostRepo) -> Result<Ticket, ActRefusal>;
+
+    /// The git run is over (also after an error or a timeout): the ticket is ended at the vault. A ticket that is never ended expires anyway.
+    fn end(&self, ticket: Ticket);
 }

@@ -17,6 +17,7 @@ impl LocalActs {
     ) -> Result<Vec<(String, String)>, ActRefusal> {
         let peeled = format!("{reference}^{{}}");
         let ran = self.net_run(
+            url,
             &["ls-remote", url, reference.as_str(), &peeled],
             None,
             ACT_SECONDS,
@@ -69,7 +70,7 @@ impl LocalActs {
         args.extend([url, spec]);
         // Once the network part has started, only a porcelain `[rejected]` line is a clean refusal: a timeout, a lost connection or
         // any other end may already have been accepted by the remote.
-        let ran = match self.net_run(&args, None, self.push_seconds) {
+        let ran = match self.net_run(url, &args, None, self.push_seconds) {
             Ok(ran) => ran,
             Err(ActRefusal::TimedOut) => return Err(ActRefusal::Unconfirmed),
             Err(other) => return Err(other),

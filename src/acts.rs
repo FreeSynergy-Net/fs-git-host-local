@@ -79,29 +79,35 @@ impl LocalActs {
 
     pub(crate) fn net_run(
         &self,
+        url: &str,
         args: &[&str],
         identity: Option<(&str, &str)>,
         seconds: u64,
     ) -> Result<ActRan, ActRefusal> {
-        self.net_run_in(self.path.as_path(), args, identity, seconds)
+        self.net_run_in(url, self.path.as_path(), args, identity, seconds)
     }
 
     /// The same, with git started in another folder (the probe folder of a remote read).
     pub(crate) fn net_run_in(
         &self,
+        url: &str,
         folder: &std::path::Path,
         args: &[&str],
         identity: Option<(&str, &str)>,
         seconds: u64,
     ) -> Result<ActRan, ActRefusal> {
-        let token = self.lease.token()?;
+        let repo = self.remotes.repo_of(url).ok_or(ActRefusal::ForeignRemote)?;
+        let ticket = self.lease.ticket(&repo)?;
         let net = Net {
             helper: &self.helper,
-            token: &token,
+            ticket: &ticket,
             allow_file: self.remotes.allows_file(),
             organisations: self.remotes.organisation_list(),
         };
-        run_act(&self.git, folder, args, identity, Some(&net), seconds)
+        let ran = run_act(&self.git, folder, args, identity, Some(&net), seconds);
+        // the run is over, whatever it gave: the ticket ends here (never kept)
+        self.lease.end(ticket);
+        ran
     }
 
     fn local_run(

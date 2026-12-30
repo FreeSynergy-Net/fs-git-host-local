@@ -1,6 +1,6 @@
 //! The git command for an ACT: the sanitized environment of `command.rs` plus the one thing an act needs, the network over https, with
 //! the credential reaching git only through ONE fixed helper program of ours and the token only in the child's environment variable
-//! `FS_GIT_LEASE` (never in an argument, a file or a config). Every run has a time limit and a byte bound.
+//! `FS_GIT_TICKET` (never in an argument, a file or a config). Every run has a time limit and a byte bound.
 //!
 //! Pattern: Facade (one function in front of the process) over values (`Helper`, `Token`).
 
@@ -42,11 +42,11 @@ impl Helper {
     }
 }
 
-/// A token from a lease: letters, digits, `_` and `-` only, at most 256 bytes; its `Debug` never shows it.
+/// A ticket from a lease: letters, digits, `_` and `-` only, at most 256 bytes; its `Debug` never shows it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Token(String);
+pub struct Ticket(String);
 
-impl Token {
+impl Ticket {
     /// # Errors
     /// [`ActRefusal::Failed`] for an empty, long or odd token.
     pub fn new(text: &str) -> Result<Self, ActRefusal> {
@@ -60,9 +60,9 @@ impl Token {
     }
 }
 
-impl fmt::Debug for Token {
+impl fmt::Debug for Ticket {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Token(..)")
+        f.write_str("Ticket(..)")
     }
 }
 
@@ -75,7 +75,7 @@ pub(crate) struct ActRan {
 /// The network a run may use.
 pub(crate) struct Net<'a> {
     pub(crate) helper: &'a Helper,
-    pub(crate) token: &'a Token,
+    pub(crate) ticket: &'a Ticket,
     /// Only for the rows: a plain folder as the remote (`file` protocol).
     pub(crate) allow_file: bool,
     /// The organisations whose repositories get the token (not a secret): the helper checks the repository path against them.
@@ -153,7 +153,7 @@ fn sanitized(
                         "https"
                     },
                 )
-                .env("FS_GIT_LEASE", &net.token.0)
+                .env("FS_GIT_TICKET", &net.ticket.0)
                 .env("FS_GIT_ORGANISATIONS", &net.organisations)
                 .args([
                     "-c",
@@ -250,4 +250,50 @@ pub(crate) fn run_act_env(
         stdout,
         success: status.success(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    use super::*;
+
+    #[test]
+    fn the_network_child_gets_a_ticket_and_no_secret_variable() {
+        let git = GitBinary::discover(&std::env::var_os("PATH").expect("PATH")).expect("git");
+        // any plain absolute file does as the helper program here: the command is only built, never run
+        let helper = Helper::at(git.path().to_path_buf()).expect("a plain absolute file");
+        let ticket = Ticket::new("ticket_abc-1").expect("ticket");
+        let net = Net {
+            helper: &helper,
+            ticket: &ticket,
+            allow_file: false,
+            organisations: "FreeSynergy-Net".to_owned(),
+        };
+        let command = sanitized(&git, Path::new("."), &["ls-remote"], None, Some(&net), &[]);
+        let envs: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FS_GIT_TICKET" && v.as_deref() == Some("ticket_abc-1"))
+        );
+        assert!(
+            !envs
+                .iter()
+                .any(|(k, _)| k.contains("LEASE") || k.contains("TOKEN"))
+        );
+        let args: Vec<&OsStr> = command.get_args().collect();
+        assert!(
+            !args
+                .iter()
+                .any(|a| a.to_string_lossy().contains("ticket_abc-1"))
+        );
+    }
 }

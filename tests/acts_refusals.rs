@@ -6,7 +6,7 @@
 
 mod support;
 
-use fs_git_host_local::Token;
+use fs_git_host_local::Ticket;
 use fs_module_git::{ActRefusal, GitAct, HostRepo};
 use std::fs;
 use support::git;
@@ -69,7 +69,7 @@ fn a_planted_hook_runs_nothing_and_the_token_shows_in_no_answer() {
         .expect("push");
     assert!(!marker.exists(), "the pre-push hook of the repository ran");
     assert!(!format!("{pushed:?}").contains(SECRET));
-    assert!(!format!("{:?}", Token::new(SECRET).expect("token")).contains(SECRET));
+    assert!(!format!("{:?}", Ticket::new(SECRET).expect("ticket")).contains(SECRET));
     for refusal in [
         ActRefusal::Failed,
         ActRefusal::Raced,

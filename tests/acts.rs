@@ -141,3 +141,29 @@ fn a_tag_is_made_pushed_and_one_that_exists_is_refused_and_unchanged() {
     );
     assert_eq!(remote_head(&r.bare, "refs/tags/v0.1.0"), Some(tag_object));
 }
+
+#[test]
+fn every_network_run_takes_a_ticket_and_ends_it_also_when_it_fails() {
+    use std::sync::atomic::Ordering;
+    let r = rig("lease-ends");
+    let one = commit(&r.work, "a.txt", "1", "one");
+    r.acts
+        .push_branch(&r.to, &draft("t"), None, &one)
+        .expect("push");
+    let (taken, ended) = (
+        r.lease.taken.load(Ordering::SeqCst),
+        r.lease.ended.load(Ordering::SeqCst),
+    );
+    assert!(taken >= 2, "the head read and the push each ask: {taken}");
+    assert_eq!(taken, ended);
+    // a refused push (the remote head is not the expected one) still ends what it took
+    let wrong = CommitId::new(&"1".repeat(40)).expect("id");
+    assert_eq!(
+        r.acts.push_branch(&r.to, &draft("t"), Some(&wrong), &one),
+        Err(ActRefusal::Raced)
+    );
+    assert_eq!(
+        r.lease.taken.load(Ordering::SeqCst),
+        r.lease.ended.load(Ordering::SeqCst)
+    );
+}
