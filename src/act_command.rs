@@ -189,7 +189,12 @@ pub(crate) fn run_act(
 ) -> Result<ActRan, ActRefusal> {
     let mut command = sanitized(git, repo, args, identity, net);
     let mut child = command.spawn().map_err(|_| ActRefusal::Failed)?;
-    let pipe = child.stdout.take().ok_or(ActRefusal::Failed)?;
+    // From here the process exists and may reach the remote: an end we cannot read is `Unconfirmed`, never a clean `Failed`.
+    let Some(pipe) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(ActRefusal::Unconfirmed);
+    };
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let read = pipe.take(MAX_ACT_OUTPUT + 1).read_to_end(&mut bytes);
@@ -206,7 +211,13 @@ pub(crate) fn run_act(
                 let _ = reader.join();
                 return Err(ActRefusal::TimedOut);
             }
-            Err(_) => return Err(ActRefusal::Failed),
+            Err(_) => {
+                // the state of the process is unknown: stop it, and say that the act may have run
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(ActRefusal::Unconfirmed);
+            }
         }
     };
     // The process has ended. An answer we cannot read (over the bound, not UTF-8, a lost reader) is a run that did not succeed with NO
