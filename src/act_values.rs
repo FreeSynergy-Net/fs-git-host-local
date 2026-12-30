@@ -21,20 +21,7 @@ impl Helper {
     /// `/`, `-`, `_`, `.` (git would hand the text to a shell); on Windows `\\` is read as `/` and a drive letter `X:` is allowed.
     pub fn at(path: PathBuf) -> Result<Self, ActRefusal> {
         let text = path.to_str().ok_or(ActRefusal::Failed)?;
-        // git hands the value to a shell, which reads a backslash as an escape: on Windows the path is given with `/` (a drive letter
-        // `X:` only at the start)
-        let value = if cfg!(windows) {
-            text.replace('\\', "/")
-        } else {
-            text.to_owned()
-        };
-        let plain = value.bytes().enumerate().all(|(n, b)| {
-            b.is_ascii_alphanumeric()
-                || matches!(b, b'/' | b'-' | b'_' | b'.')
-                || (cfg!(windows) && n == 1 && b == b':')
-        });
-        // a UNC path (`//server/share`) is no local file
-        if path.is_absolute() && plain && !value.starts_with("//") && path.is_file() {
+        if path.is_absolute() && plain_helper(text, cfg!(windows)) && path.is_file() {
             Ok(Self(path))
         } else {
             Err(ActRefusal::Failed)
@@ -73,5 +60,39 @@ impl Ticket {
 impl fmt::Debug for Ticket {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Ticket(..)")
+    }
+}
+
+/// Is `text` a helper path of plain characters? On Windows (`windows`) a backslash is read as `/` (git hands the value to a shell) and a
+/// drive letter `X:` is allowed at the start; a path that starts with `//` (a UNC share) is no local file and is refused.
+fn plain_helper(text: &str, windows: bool) -> bool {
+    let value = if windows {
+        text.replace('\\', "/")
+    } else {
+        text.to_owned()
+    };
+    !value.starts_with("//")
+        && value.bytes().enumerate().all(|(n, b)| {
+            b.is_ascii_alphanumeric()
+                || matches!(b, b'/' | b'-' | b'_' | b'.')
+                || (windows && n == 1 && b == b':')
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_helper;
+
+    #[test]
+    fn plain_paths_pass_and_a_share_a_blank_or_a_shell_character_is_refused() {
+        assert!(plain_helper("/opt/fs/helper", false));
+        assert!(plain_helper("C:\\work\\helper.exe", true));
+        assert!(plain_helper("C:/work/helper.exe", true));
+        for bad in ["//server/share/x", "/a b/x", "/a;b", "/a$b", "/a'b"] {
+            assert!(!plain_helper(bad, false), "{bad}");
+        }
+        assert!(!plain_helper("\\\\server\\share\\x.exe", true));
+        // a drive letter is a Windows thing only
+        assert!(!plain_helper("C:/work/helper", false));
     }
 }
