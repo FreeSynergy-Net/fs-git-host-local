@@ -1,3 +1,3 @@
 # CI patch by sha (tool step for a branch; NEVER on a landing head).
 [patch.freesynergy]
-fs-module-git = { git = "https://github.com/FreeSynergy-Net/fs-module-git", rev = "e1c6cca3a823b8dd3b4424d40bf9507a1eb42fb2" }
+fs-module-git = { git = "https://github.com/FreeSynergy-Net/fs-module-git", rev = "0d4be380f2e32341dea2b580f3cff62369fb17ab" }
