@@ -1,7 +1,7 @@
 //! The proof run of the new release tool, the GIT half end to end on real bare repositories (no network): the module repository gets
 //! its green commit by fast-forward, the tag is free, the annotated tag is made, and the index repository gets ONE commit with the new
-//! row; every refusal of the order is a row (Raced, TagExists, NoHead). The words are the ones of `release.proof.yaml`
-//! (steps land, tag-free, tag, read-index, change, publish).
+//! row; every refusal of the order is a row (`Raced`, `TagExists`, `NoHead`). The steps are land, tag-free, tag, read-index,
+//! change and publish.
 //!
 //! Pattern: Test fixture (two rigs: the module remote and the test index remote).
 
