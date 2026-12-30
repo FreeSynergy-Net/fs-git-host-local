@@ -4,7 +4,7 @@
 
 use fs_module_git::{ActRefusal, HostRepo};
 
-use crate::act_command::Ticket;
+use crate::act_values::Ticket;
 
 /// The organisations whose repositories an act may reach: the URL is built here from a checked `HostRepo`, so it is always
 /// `https://github.com/<organisation>/<name>.git` (no userinfo, no port, no other host); any other owner is `ForeignRemote`.

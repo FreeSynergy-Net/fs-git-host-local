@@ -4,67 +4,20 @@
 //!
 //! Pattern: Facade (one function in front of the process) over values (`Helper`, `Token`).
 
-use std::fmt;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use fs_module_git::ActRefusal;
 
+use crate::act_values::{Helper, Ticket};
 use crate::command::GitBinary;
 
 /// The most bytes one act answer may have.
 const MAX_ACT_OUTPUT: u64 = 1024 * 1024;
 /// The longest token.
-const MAX_TOKEN_BYTES: usize = 256;
-
-/// The one credential helper program: an absolute path of plain characters to a file.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Helper(PathBuf);
-
-impl Helper {
-    /// The path comes from reviewed data only (a program of ours, checked like the git binary once that check exists).
-    ///
-    /// # Errors
-    /// [`ActRefusal::Failed`] when the path is not absolute, not an existing file, or holds a character other than letters, digits,
-    /// `/`, `-`, `_`, `.` (git would hand the text to a shell).
-    pub fn at(path: PathBuf) -> Result<Self, ActRefusal> {
-        let plain = path.to_str().is_some_and(|text| {
-            text.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.'))
-        });
-        if path.is_absolute() && plain && path.is_file() {
-            Ok(Self(path))
-        } else {
-            Err(ActRefusal::Failed)
-        }
-    }
-}
-
-/// A ticket from a lease: letters, digits, `_` and `-` only, at most 256 bytes; its `Debug` never shows it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Ticket(String);
-
-impl Ticket {
-    /// # Errors
-    /// [`ActRefusal::Failed`] for an empty, long or odd token.
-    pub fn new(text: &str) -> Result<Self, ActRefusal> {
-        let plain = text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
-        if text.is_empty() || text.len() > MAX_TOKEN_BYTES || !plain {
-            return Err(ActRefusal::Failed);
-        }
-        Ok(Self(text.to_owned()))
-    }
-}
-
-impl fmt::Debug for Ticket {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Ticket(..)")
-    }
-}
+pub(crate) const MAX_TOKEN_BYTES: usize = 256;
 
 /// What an act run gave.
 pub(crate) struct ActRan {
@@ -165,7 +118,7 @@ fn sanitized(
                 ])
                 .args([
                     "-c",
-                    &format!("credential.helper={}", net.helper.0.display()),
+                    &format!("credential.helper={}", net.helper.config_value()),
                 ]);
             if net.allow_file {
                 command.args(["-c", "protocol.file.allow=always"]);

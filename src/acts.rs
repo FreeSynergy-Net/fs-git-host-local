@@ -9,9 +9,10 @@ use fs_module_git::{
     TagRequest, UnreviewedBranch,
 };
 
-use crate::act_command::{ActRan, Helper, Net, run_act};
+use crate::act_command::{ActRan, Net, run_act};
 use crate::act_config::check_git_dir;
 use crate::act_report::confirm;
+use crate::act_values::Helper;
 use crate::command::GitBinary;
 use crate::local::LocalRepository;
 use crate::remotes::{Lease, Remotes};

@@ -10,6 +10,7 @@
 mod act_command;
 mod act_config;
 mod act_report;
+mod act_values;
 mod acts;
 #[cfg(feature = "kit")]
 mod acts_kit;
@@ -18,7 +19,7 @@ mod local;
 mod order;
 mod remotes;
 
-pub use act_command::{Helper, Ticket};
+pub use act_values::{Helper, Ticket};
 pub use acts::LocalActs;
 pub use command::GitBinary;
 pub use local::LocalRepository;
