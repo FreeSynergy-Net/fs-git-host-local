@@ -2,6 +2,10 @@
 
 Version = tag.
 
+## Unreleased
+
+- Tests (AI-assisted by Claude Sonnet 5.5): `tests/release_chain.rs` proves the git half of a release end to end on real bare repositories over this host kind: land by fast-forward, tag-free, the annotated tag, read of the index tree, the change between two trees and the publish of one commit, with the refusals Raced, TagExists and NoHead as rows. New dev-dependency `fs-git-service` (same version as `fs-module-git`).
+
 ## 0.1.0
 
 - Added (the set `git.act` of `fs-module-git` 0.2.0; AI-written, Claude Sonnet 5.5; SECURITY class): `LocalActs` answers `push_branch` (under `refs/heads/unreviewed/` only, a lease on the head the caller read, the one rewrite), `advance_fast_forward` (ancestor check, then a lease on the expected head: a compare-and-swap on the remote, so a race changes nothing) and `tag_annotated` (a tag that exists remotely or locally is refused). One explicit refspec to the URL of a reviewed remote (`Remotes::organisations`: always `https://github.com/<organisation>/<name>.git`, any other owner is `ForeignRemote`), https only, no redirect, no hook, no pager. The repository's own configuration is read first and an act refuses a rewritten URL, a proxy, a helper, an include, an `http.*`/`push.*`/`credential.*` section or `core.sshCommand` (`UnsafeConfig`). The token comes per call from a `Lease` and reaches git only in the child's variable `FS_GIT_LEASE` read by ONE fixed credential helper program (`Helper`); never in an argument, file or answer (`Token` prints nothing). Every run has a time limit and a 1 MiB answer bound. The answer is read back from the remote. Rows: `tests/acts.rs` against a bare folder as the remote (feature `kit`).

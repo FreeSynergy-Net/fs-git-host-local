@@ -16,6 +16,7 @@ kit = []
 [dependencies]
 # The standard this kind answers: checked values, `GitRead`, the refusal codes.
 fs-module-git = { version = "0.4.0", registry = "freesynergy" }
+fs-git-service = { version = "0.4.0", registry = "freesynergy" }
 # `Utc` of the commit times.
 fs-core-time = { version = "0.4.0", registry = "freesynergy" }
 async-trait = "0.1"
@@ -24,3 +25,4 @@ async-trait = "0.1"
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 fs-git-host-local = { path = ".", features = ["kit"] }
 fs-module-git = { version = "0.4.0", registry = "freesynergy", features = ["kit"] }
+fs-git-service = { version = "0.4.0", registry = "freesynergy" }
